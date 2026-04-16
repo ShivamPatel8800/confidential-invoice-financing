@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZK-SCF: SME & Financer Portal</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; margin: 0; }
+        .header { background: #2c3e50; color: white; padding: 15px; text-align: center; }
+        
+        /* Tab Styles */
+        .tab-container { display: flex; justify-content: center; margin-top: 20px; }
+        .tab-btn { background: #bdc3c7; border: none; padding: 10px 30px; cursor: pointer; font-size: 16px; margin: 0 5px; border-radius: 5px 5px 0 0; }
+        .tab-btn.active { background: white; border-bottom: 2px solid #3498db; font-weight: bold; }
+
+        .container { background: white; max-width: 800px; margin: 0 auto; padding: 30px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); min-height: 400px; }
+        
+        .hidden { display: none; }
+        
+        /* Card Styles for Invoices */
+        .invoice-card { background: #ecf0f1; padding: 15px; margin: 10px 0; border-radius: 5px; display: flex; justify-content: space-between; align-items: center; border-left: 5px solid #3498db; }
+        .invoice-card.approved { border-left-color: #27ae60; }
+        .btn { background: #3498db; color: white; border: none; padding: 10px 20px; cursor: pointer; border-radius: 5px; }
+        .btn-approve { background: #27ae60; }
+        .btn:hover { opacity: 0.9; }
+        
+        pre { background: #2c3e50; color: #ecf0f1; padding: 15px; border-radius: 5px; overflow-x: auto; font-size: 12px; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>Privacy-Preserving Supply Chain Finance</h1>
+        <p>Hyperledger Fabric + ZK-SNARKs</p>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tab-container">
+        <button class="tab-btn active" onclick="switchTab('sme')">SME Portal</button>
+        <button class="tab-btn" onclick="switchTab('financer')">Financer Portal</button>
+    </div>
+
+    <div class="container">
+        
+        <!-- SME SECTION -->
+        <div id="sme-section">
+            <h2>Supplier Dashboard</h2>
+            <p>Submit a new invoice for financing. The system will generate a Zero-Knowledge Proof to hide sensitive details.</p>
+            
+            <div style="background:#f9f9f9; padding:15px; border:1px dashed #ccc; margin-bottom:20px;">
+                <label>Invoice ID:</label> <input type="text" id="invoiceIdInput" placeholder="Auto-generated from ZK Hash" disabled style="width:100%; margin-bottom:10px;">
+                <label>Amount:</label> <input type="password" placeholder="Hidden by ZK Proof" disabled style="width:100%;">
+            </div>
+
+            <button class="btn" onclick="submitInvoice()">Generate Proof & Submit</button>
+            
+            <div id="sme-result" style="margin-top:20px;"></div>
+        </div>
+
+        <!-- FINANCER SECTION -->
+        <div id="financer-section" class="hidden">
+            <h2>Financer Dashboard</h2>
+            <p>Review pending invoices. You can verify the ZK Proof validity without seeing the exact amount.</p>
+            
+            <button class="btn" onclick="loadInvoices()" style="margin-bottom:20px;">Refresh Ledger</button>
+            
+            <div id="invoice-list">
+                <!-- Invoices will load here -->
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        function switchTab(tabName) {
+            // Toggle buttons
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+
+            // Toggle content
+            document.getElementById('sme-section').classList.toggle('hidden', tabName !== 'sme');
+            document.getElementById('financer-section').classList.toggle('hidden', tabName !== 'financer');
+
+            if (tabName === 'financer') loadInvoices();
+        }
+
+        // --- SME Functions ---
+        async function submitInvoice() {
+            const resultDiv = document.getElementById('sme-result');
+            resultDiv.innerHTML = "<p>⏳ Generating ZK Proof & Contacting Oracle...</p>";
+
+            try {
+                const res = await fetch('/api/sme/submit', { method: 'POST' });
+                const data = await res.json();
+
+                if (res.ok) {
+                    resultDiv.innerHTML = `<div style="color:green; font-weight:bold;">✅ ${data.message}</div>
+                                           <p>Transaction committed to blockchain.</p>`;
+                } else {
+                    resultDiv.innerHTML = `<div style="color:red;">Error: ${data.error}</div>`;
+                }
+            } catch (err) {
+                resultDiv.innerHTML = `<div style="color:red;">Connection Error: ${err.message}</div>`;
+            }
+        }
+
+        // --- Financer Functions ---
+        async function loadInvoices() {
+            const listDiv = document.getElementById('invoice-list');
+            listDiv.innerHTML = "<p>Loading ledger state...</p>";
+
+            try {
+                const res = await fetch('/api/financer/query');
+                const data = await res.json();
+
+                if (data.length === 0) {
+                    listDiv.innerHTML = "<p>No invoices found.</p>";
+                    return;
+                }
+
+                let html = '';
+                data.forEach(inv => {
+                    // Handling different data structures
+                    const id = inv.ID || inv.Key || inv.InvoiceID;
+                    const status = inv.Status || "Pending";
+                    
+                    html += `
+                        <div class="invoice-card ${status === 'Approved' ? 'approved' : ''}">
+                            <div>
+                                <strong>ID:</strong> ${id}<br>
+                                <strong>Status:</strong> ${status}<br>
+                                <small>Amount: Hidden (ZK Verified)</small>
+                            </div>
+                            <div>
+                                ${status !== 'Approved' ? 
+                                    `<button class="btn btn-approve" onclick="approveInvoice('${id}')">Approve</button>` : 
+                                    `<span style="color:green; font-weight:bold;">✅ Financed</span>`}
+                            </div>
+                        </div>
+                    `;
+                });
+                listDiv.innerHTML = html;
+
+            } catch (err) {
+                listDiv.innerHTML = `<p style="color:red;">Error loading ledger: ${err.message}</p>`;
+            }
+        }
+
+        async function approveInvoice(id) {
+            if(!confirm(`Approve invoice ${id}?`)) return;
+            
+            try {
+                const res = await fetch('/api/financer/approve', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ invoiceId: id })
+                });
+                const data = await res.json();
+                alert(data.message);
+                loadInvoices(); // Refresh list
+            } catch (err) {
+                alert("Error: " + err.message);
+            }
+        }
+    </script>
+</body>
+</html>

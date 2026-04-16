@@ -1,0 +1,8 @@
+{
+  "invoiceAmount": "100000",
+  "buyerCreditScore": "750",
+  "invoiceId": "12345",
+  "financingLimit": "200000",
+  "minCreditScore": "700"
+}
+

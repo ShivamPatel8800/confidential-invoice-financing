@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Build artifacts
+*.o
+*.a
+*.so
+
+# Fabric Network & Wallets (Generated files)
+fabric-samples/
+wallet/
+hfc-key-store/
+
+# ZK Heavy Files (These are too big for GitHub)
+# We ignore the large setup files but keep the circuit code
+*.ptau
+*.zkey
+*.wasm
+*.r1cs
+*.sym
+
+# Keep the circuit source and final proof outputs (small files)
+!*.circom
+!proof.json
+!public.json
+!verification_key.json
+
+# Logs & Environment
+*.log
+package-lock.json
